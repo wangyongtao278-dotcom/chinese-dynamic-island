@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, screen, globalShortcut, shell, dialog, Tray, Menu, nativeImage } = require('electron');
+const { app, BrowserWindow, ipcMain, screen, globalShortcut, shell, dialog, Tray, Menu, nativeImage, net } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { execFile, spawn } = require('child_process');
@@ -70,12 +70,25 @@ function isSongMatch(candName, candArtist, targetTitle, targetArtist) {
   return !ca || ca.includes(ta) || ta.includes(ca);
 }
 
-// 自动拉取当前歌曲的精准 LRC 歌词（严格校验歌名 + 歌手 + 时长吻合，防止试听片段/不同版本时间轴错位）
+async function httpGetJson(url, headers = {}) {
+  const fn = (net && typeof net.fetch === 'function') ? net.fetch : fetch;
+  const r = await fn(url, { headers });
+  return await r.json();
+}
+
+function logLyricDebug(msg) {
+  try {
+    ensureDirs();
+    fs.appendFileSync(path.join(DATA_DIR, 'lyric_debug.log'), `[${new Date().toLocaleTimeString()}] ${msg}\n`, 'utf8');
+  } catch {}
+}
+
+// 自动拉取当前歌曲的精准 LRC 歌词（严格校验歌名 + 歌手 + 时长吻合，不缓存失败空结果）
 async function fetchTrackLyrics(title, artist, durSec = 0) {
   if (!title) return [];
   const durBucket = durSec > 0 ? Math.round(durSec / 5) * 5 : 0;
   const key = `${title}__${artist}__${durBucket}`;
-  if (lyricCache.has(key)) return lyricCache.get(key);
+  if (lyricCache.has(key) && lyricCache.get(key).length > 0) return lyricCache.get(key);
 
   const isDurationCompatible = (candDurSec) => {
     if (!durSec || !candDurSec) return true;
@@ -85,59 +98,60 @@ async function fetchTrackLyrics(title, artist, durSec = 0) {
   // 引擎 1：酷狗（优先按时长最接近匹配，严格过滤试听片段错位）
   try {
     const q = encodeURIComponent(artist ? `${title} ${artist}` : title);
-    const r = await fetch(`http://mobilecdn.kugou.com/api/v3/search/song?format=json&keyword=${q}&page=1&pagesize=8`);
-    const j = await r.json();
+    const j = await httpGetJson(`http://mobilecdn.kugou.com/api/v3/search/song?format=json&keyword=${q}&page=1&pagesize=8`);
     const list = (j?.data?.info || []).filter(x =>
       isSongMatch(x.songname, x.singername, title, artist) && isDurationCompatible(x.duration || 0)
     );
     if (list.length) {
       if (durSec > 0) list.sort((a, b) => Math.abs((a.duration || 0) - durSec) - Math.abs((b.duration || 0) - durSec));
       const best = list[0];
-      const r2 = await fetch(
+      const j2 = await httpGetJson(
         `http://krcs.kugou.com/search?ver=1&man=yes&client=mobi&keyword=${encodeURIComponent(best.singername + '-' + best.songname)}&duration=${(best.duration || 0) * 1000}&hash=${best.hash}`
       );
-      const j2 = await r2.json();
       const cand = (j2?.candidates || []).sort((a, b) => (b.score || 0) - (a.score || 0))[0];
       if (cand) {
-        const r3 = await fetch(`http://lyrics.kugou.com/download?ver=1&client=pc&id=${cand.id}&accesskey=${cand.accesskey}&fmt=lrc&charset=utf8`);
-        const j3 = await r3.json();
+        const j3 = await httpGetJson(`http://lyrics.kugou.com/download?ver=1&client=pc&id=${cand.id}&accesskey=${cand.accesskey}&fmt=lrc&charset=utf8`);
         if (j3?.content) {
           const lrcStr = Buffer.from(j3.content, 'base64').toString('utf8');
           const parsed = parseLrc(lrcStr);
           if (parsed.length) {
             lyricCache.set(key, parsed);
+            logLyricDebug(`KUGOU HIT: ${title} - ${artist} (dur=${durSec}) -> ${parsed.length} lines`);
             return parsed;
           }
         }
       }
     }
-  } catch {}
+  } catch (e) {
+    logLyricDebug(`KUGOU ERR: ${title} -> ${e.message}`);
+  }
 
-  // 引擎 2：网易云严格匹配兜底（同样校验时长吻合）
+  // 引擎 2：网易云严格匹配兜底
   try {
     const q = encodeURIComponent(artist ? `${title} ${artist}` : title);
-    const r1 = await fetch(`https://music.163.com/api/search/get/web?s=${q}&type=1&limit=8`, {
-      headers: { 'User-Agent': 'Mozilla/5.0' }
+    const j1 = await httpGetJson(`https://music.163.com/api/search/get/web?s=${q}&type=1&limit=8`, {
+      'User-Agent': 'Mozilla/5.0'
     });
-    const j1 = await r1.json();
     const songs = (j1?.result?.songs || []).filter(s =>
       isSongMatch(s.name, s.artists?.[0]?.name || '', title, artist) && isDurationCompatible((s.duration || 0) / 1000)
     );
     if (songs.length) {
       if (durSec > 0) songs.sort((a, b) => Math.abs(((a.duration || 0) / 1000) - durSec) - Math.abs(((b.duration || 0) / 1000) - durSec));
-      const r2 = await fetch(`https://music.163.com/api/song/lyric?id=${songs[0].id}&lv=1&tv=-1`, {
-        headers: { 'User-Agent': 'Mozilla/5.0' }
+      const j2 = await httpGetJson(`https://music.163.com/api/song/lyric?id=${songs[0].id}&lv=1&tv=-1`, {
+        'User-Agent': 'Mozilla/5.0'
       });
-      const j2 = await r2.json();
       const parsed = parseLrc(j2?.lrc?.lyric || '');
       if (parsed.length) {
         lyricCache.set(key, parsed);
+        logLyricDebug(`NETEASE HIT: ${title} - ${artist} (dur=${durSec}) -> ${parsed.length} lines`);
         return parsed;
       }
     }
-  } catch {}
+  } catch (e) {
+    logLyricDebug(`NETEASE ERR: ${title} -> ${e.message}`);
+  }
 
-  lyricCache.set(key, []);
+  logLyricDebug(`NO MATCH: ${title} - ${artist} (dur=${durSec})`);
   return [];
 }
 
