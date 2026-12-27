@@ -641,29 +641,66 @@ ipcMain.handle('media-control', async (_e, action) => await sendMediaKey(action)
 ipcMain.handle('set-wallpaper', async () => await setGuofengWallpaper());
 ipcMain.handle('open-screenshot', () => { shell.openExternal('ms-screenclip:'); return true; });
 
-ipcMain.handle('open-path', async (_e, targetPath) => {
-  if (!targetPath) return { ok: false, msg: '文件路径为空' };
-  let resolved = targetPath;
-  if (!fs.existsSync(resolved)) {
-    const base = path.basename(resolved);
-    const candidates = [
-      path.join(DESKTOP_DIR, '素材', base),
-      path.join(DESKTOP_DIR, '文本文档', base),
-      path.join(DESKTOP_DIR, '归档文件夹', base),
-      path.join(DESKTOP_DIR, '归档文件夹', '素材', base),
-      path.join(DESKTOP_DIR, '归档文件夹', '文本文档', base),
-      path.join(DESKTOP_DIR, '归档文件夹', '个人照', base)
-    ];
-    const hit = candidates.find(p => fs.existsSync(p));
-    if (hit) resolved = hit;
-    else return { ok: false, msg: '文件已移动或不存在' };
+// 通用路径自愈查找：只要文件还在桌面（任意层级子目录）或下载目录里，就能自动找回并自愈更新路径
+function findFileRecursively(rootDir, targetName, maxDepth = 5, depth = 0) {
+  if (depth > maxDepth || !fs.existsSync(rootDir)) return null;
+  let entries;
+  try { entries = fs.readdirSync(rootDir, { withFileTypes: true }); } catch { return null; }
+
+  // 先查当前层，优先命中
+  for (const e of entries) {
+    if (e.name.toLowerCase() === targetName.toLowerCase()) {
+      return path.join(rootDir, e.name);
+    }
   }
+  // 再递归查子目录
+  for (const e of entries) {
+    if (!e.isDirectory()) continue;
+    if (e.name === 'node_modules' || e.name === '.git') continue;
+    const hit = findFileRecursively(path.join(rootDir, e.name), targetName, maxDepth, depth + 1);
+    if (hit) return hit;
+  }
+  return null;
+}
+
+function healStorePath(oldPath, newPath) {
+  try {
+    const store = loadStore();
+    let changed = false;
+    for (const key of ['folders', 'photos', 'texts', 'shelfFiles']) {
+      if (!Array.isArray(store[key])) continue;
+      for (const item of store[key]) {
+        if (item.path === oldPath) { item.path = newPath; changed = true; }
+      }
+    }
+    if (changed) saveStore(store);
+  } catch {}
+}
+
+function resolveExistingPath(targetPath) {
+  if (!targetPath) return null;
+  if (fs.existsSync(targetPath)) return targetPath;
+  const base = path.basename(targetPath);
+  const hit =
+    findFileRecursively(DESKTOP_DIR, base, 5) ||
+    findFileRecursively(DOWNLOADS_DIR, base, 2);
+  if (hit && fs.existsSync(hit)) {
+    healStorePath(targetPath, hit);
+    return hit;
+  }
+  return null;
+}
+
+ipcMain.handle('open-path', async (_e, targetPath) => {
+  const resolved = resolveExistingPath(targetPath);
+  if (!resolved) return { ok: false, msg: '该文件已被删除' };
   const err = await shell.openPath(resolved);
   return { ok: !err, msg: err || '已打开', resolved };
 });
 
 ipcMain.handle('show-in-folder', (_e, targetPath) => {
-  if (targetPath && fs.existsSync(targetPath)) { shell.showItemInFolder(targetPath); return true; }
+  const resolved = resolveExistingPath(targetPath);
+  if (resolved) { shell.showItemInFolder(resolved); return true; }
   return false;
 });
 
@@ -744,12 +781,13 @@ ipcMain.handle('pick-item', async (_e, mode) => {
 });
 
 ipcMain.on('start-drag-out', (event, filePath) => {
-  if (!filePath || !fs.existsSync(filePath)) return;
+  const resolved = resolveExistingPath(filePath);
+  if (!resolved) return;
   const icon = nativeImage.createFromDataURL(
     'data:image/svg+xml;base64,' +
     Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32" rx="8" fill="#1C382F" stroke="#C8AE78" stroke-width="2"/></svg>`).toString('base64')
   );
-  event.sender.startDrag({ file: filePath, icon });
+  event.sender.startDrag({ file: resolved, icon });
 });
 
 app.whenReady().then(createWindow);
