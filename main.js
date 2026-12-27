@@ -186,6 +186,9 @@ function scanDesktopAssets() {
   scanFiles(DESKTOP_DIR);
   scanFiles(path.join(DESKTOP_DIR, '素材'));
   scanFiles(path.join(DESKTOP_DIR, '文本文档'));
+  scanFiles(path.join(DESKTOP_DIR, '归档文件夹', '素材'));
+  scanFiles(path.join(DESKTOP_DIR, '归档文件夹', '文本文档'));
+  scanFiles(path.join(DESKTOP_DIR, '归档文件夹', '个人照'));
 
   return { folders, photos, texts };
 }
@@ -646,7 +649,10 @@ ipcMain.handle('open-path', async (_e, targetPath) => {
     const candidates = [
       path.join(DESKTOP_DIR, '素材', base),
       path.join(DESKTOP_DIR, '文本文档', base),
-      path.join(DESKTOP_DIR, '归档文件夹', base)
+      path.join(DESKTOP_DIR, '归档文件夹', base),
+      path.join(DESKTOP_DIR, '归档文件夹', '素材', base),
+      path.join(DESKTOP_DIR, '归档文件夹', '文本文档', base),
+      path.join(DESKTOP_DIR, '归档文件夹', '个人照', base)
     ];
     const hit = candidates.find(p => fs.existsSync(p));
     if (hit) resolved = hit;
@@ -662,10 +668,12 @@ ipcMain.handle('show-in-folder', (_e, targetPath) => {
 });
 
 ipcMain.handle('append-idea', (_e, text) => {
-  const txtDir = path.join(DESKTOP_DIR, '文本文档');
-  const inDirPath = path.join(txtDir, '金点子.txt');
-  const rootPath = path.join(DESKTOP_DIR, '金点子.txt');
-  const filePath = fs.existsSync(inDirPath) ? inDirPath : rootPath;
+  const candidates = [
+    path.join(DESKTOP_DIR, '归档文件夹', '文本文档', '金点子.txt'),
+    path.join(DESKTOP_DIR, '文本文档', '金点子.txt'),
+    path.join(DESKTOP_DIR, '金点子.txt')
+  ];
+  const filePath = candidates.find(p => fs.existsSync(p)) || candidates[2];
 
   const now = new Date();
   const stamp = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
@@ -673,11 +681,15 @@ ipcMain.handle('append-idea', (_e, text) => {
   return { ok: true, filePath };
 });
 
-// 一键清尘：整理桌面图片 ->「素材」、txt/md ->「文本文档」、其他文件夹 ->「归档文件夹」
+// 一键清尘：智能识别归档目录，避免重复创建空文件夹
 ipcMain.handle('clean-desktop', () => {
-  const imgTargetDir = path.join(DESKTOP_DIR, '素材');
-  const txtTargetDir = path.join(DESKTOP_DIR, '文本文档');
   const folderTargetDir = path.join(DESKTOP_DIR, '归档文件夹');
+  const imgTargetDir = fs.existsSync(path.join(folderTargetDir, '素材'))
+    ? path.join(folderTargetDir, '素材')
+    : path.join(DESKTOP_DIR, '素材');
+  const txtTargetDir = fs.existsSync(path.join(folderTargetDir, '文本文档'))
+    ? path.join(folderTargetDir, '文本文档')
+    : path.join(DESKTOP_DIR, '文本文档');
   [imgTargetDir, txtTargetDir, folderTargetDir].forEach(d => {
     if (!fs.existsSync(d)) fs.mkdirSync(d, { recursive: true });
   });
