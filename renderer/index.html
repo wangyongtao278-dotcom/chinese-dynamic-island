@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>鹤栖 · 中国风轻量灵动岛</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="stage" id="stageRoot">
+    <!-- 默认优雅常驻顶部：常驻态 · 节气与歌词；鼠标放上丝滑弹簧展开，移开丝滑收缩 -->
+    <div class="island" id="island" data-mode="compact">
+      <div class="jade-sheen"></div>
+
+      <!-- 1. 常驻态 · 节气与歌词 -->
+      <div class="view view-compact" id="compactView">
+        <div class="compact-left">
+          <span class="crane-slot glide" data-w="32" data-h="24"></span>
+          <span class="compact-time" id="compactTime">12:17</span>
+          <span class="compact-term" id="compactTerm">冬至</span>
+        </div>
+        <span class="compact-divider"></span>
+        <div class="compact-lyric-viewport" id="lyricViewport">
+          <div class="lyric-line active" id="lyricCur">晚来天欲雪，能饮一杯无</div>
+        </div>
+        <div class="eq-bars" id="eqBars">
+          <span class="eq-bar"></span><span class="eq-bar"></span><span class="eq-bar"></span>
+          <span class="eq-bar"></span><span class="eq-bar"></span><span class="eq-bar"></span>
+          <span class="eq-bar"></span><span class="eq-bar"></span><span class="eq-bar"></span>
+        </div>
+      </div>
+
+      <!-- 2. 极速速记态 (Alt+N) -->
+      <div class="view view-quicknote">
+        <span class="crane-slot" data-w="24" data-h="18"></span>
+        <input class="quicknote-input" id="quicknoteInput" placeholder="记一句灵感，回车自动写入「金点子.txt」..." />
+        <span class="kbd-hint">Enter</span>
+      </div>
+
+      <!-- 3. 展开态 (680×278) -->
+      <div class="view view-expanded">
+        <div class="exp-header">
+          <div class="header-left">
+            <span class="crane-slot" data-w="24" data-h="18"></span>
+            <span id="expTerm" style="font-family:var(--font-serif);color:var(--accent-gold);">冬至</span>
+            <span id="expTime">12:17</span>
+          </div>
+          <div class="nav-tabs">
+            <div class="nav-tab" data-tab="common">常用</div>
+            <div class="nav-tab active" data-tab="create">创作</div>
+            <div class="nav-tab" data-tab="system">系统</div>
+          </div>
+          <div class="header-right">
+            <button class="icon-btn" id="pinBtn" title="图钉固定（默认关闭：鼠标移开丝滑缩回常驻条）">📌</button>
+            <button class="icon-btn" id="collapseBtn" title="收起回常驻条">▲</button>
+          </div>
+        </div>
+
+        <!-- 默认居中首页：创作（一炷香专注 | 近一周产生[纯列表]） -->
+        <div class="exp-body active" data-panel="create">
+          <div class="sub-card create-col-pomo">
+            <div class="card-caption">
+              <span style="font-family:var(--font-serif);font-size:13.5px;color:var(--text-primary);">一炷香专注</span>
+              <span style="font-size:10.5px;color:var(--accent-gold);">静心计时</span>
+            </div>
+            <div class="pomo-big-time" id="pomoDisplay">25:00</div>
+            <div class="pomo-presets">
+              <button class="mini-act" data-pomo="15">15分</button>
+              <button class="mini-act active" data-pomo="25">25分</button>
+              <button class="mini-act" data-pomo="45">45分</button>
+            </div>
+            <div class="pomo-actions">
+              <button class="mini-act primary" id="pomoToggle" style="flex:1;padding:5px 0;">开始专注</button>
+              <button class="mini-act" id="pomoReset" style="padding:5px 10px;">重置</button>
+            </div>
+          </div>
+
+          <div class="sub-card create-col-recent">
+            <div class="card-caption">
+              <span style="font-family:var(--font-serif);font-size:13.5px;color:var(--text-primary);">🕒 近一周产生（免整理 · 列表）</span>
+              <button class="mini-act" id="openRecentAllBtn">全部 / 搜索</button>
+            </div>
+            <div class="recent-list" id="recentMiniList"></div>
+          </div>
+        </div>
+
+        <!-- 常用 Tab（音乐 + 2×2 四大资产匣[文件夹/照片/文本文档txt/近一周] + 空待办） -->
+        <div class="exp-body" data-panel="common">
+          <div class="sub-card common-left">
+            <div class="music-compact-row">
+              <div class="album-sm">
+                <svg viewBox="0 0 100 100" width="100%" height="100%">
+                  <rect width="100" height="100" fill="#EAE2D0"/>
+                  <circle cx="72" cy="26" r="12" fill="#C95942" opacity="0.88"/>
+                  <path d="M0,74 Q32,42 64,66 T100,56 L100,100 L0,100 Z" fill="#355347"/>
+                </svg>
+              </div>
+              <div class="music-sm-info">
+                <div class="song-title" id="expSongTitle">系统雅乐控制</div>
+                <div class="song-sub" id="expSongSub">QQ音乐 / 浏览器 / VLC</div>
+              </div>
+              <div class="ctrl-row">
+                <button class="ctrl-btn" id="prevBtn" title="上一首">⏮</button>
+                <button class="ctrl-btn play-main" id="playBtn" title="播放 / 暂停">⏯</button>
+                <button class="ctrl-btn" id="nextBtn" title="下一首">⏭</button>
+              </div>
+            </div>
+
+            <div class="vault-grid-4">
+              <div class="vault-tile" id="folderVault">
+                <span class="vault-name">📁 文件夹</span>
+                <span class="vault-count" id="folderCount">0</span>
+              </div>
+              <div class="vault-tile" id="photoVault">
+                <span class="vault-name">🖼️ 照片</span>
+                <span class="vault-count" id="photoCount">0</span>
+              </div>
+              <div class="vault-tile" id="txtVault">
+                <span class="vault-name">📝 文本文档</span>
+                <span class="vault-count" id="txtCount">0</span>
+              </div>
+              <div class="vault-tile" id="recentVault">
+                <span class="vault-name">🕒 近一周</span>
+                <span class="vault-count" id="recentCount">0</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="sub-card common-right">
+            <svg class="todo-mountain" viewBox="0 0 220 110" fill="none" preserveAspectRatio="xMaxYMax slice">
+              <path d="M25,110 L72,62 L106,82 L152,32 L188,64 L220,26 L220,110 Z" fill="#A8C2B5" opacity="0.35"/>
+              <path d="M55,110 L108,58 L140,78 L184,36 L220,58 L220,110 Z" fill="#769A89" opacity="0.52"/>
+              <path d="M98,110 L146,74 L176,88 L210,56 L220,66 L220,110 Z" fill="#142C24" opacity="0.72"/>
+            </svg>
+            <div class="card-caption" style="position:relative;z-index:2;">
+              <span style="font-family:var(--font-serif);font-size:13.5px;color:var(--text-primary);">今日待办</span>
+              <span style="cursor:pointer;" id="addTodoToggle">+ 新增</span>
+            </div>
+            <div class="todo-list" id="todoList"></div>
+            <div class="todo-input-row" id="todoInputRow">
+              <input class="todo-input" id="todoInput" placeholder="输入待办回车..." maxlength="28" />
+            </div>
+          </div>
+        </div>
+
+        <!-- 系统 Tab -->
+        <div class="exp-body" data-panel="system">
+          <div class="sys-grid">
+            <div class="sys-tile on" id="dockPosTile">
+              <span>📍 停靠位置</span>
+              <small id="dockPosSub">居中</small>
+            </div>
+            <div class="sys-tile on" id="autoHideTile">
+              <span>🙈 全屏隐身</span>
+              <small id="autoHideSub">铺满自动隐藏</small>
+            </div>
+            <div class="sys-tile on" id="privacyTile">
+              <span>🛡️ 防录屏隐身</span>
+              <small id="privacySub">共享不可见</small>
+            </div>
+            <div class="sys-tile" id="themeTile">
+              <span>🌓 昼夜主题</span>
+              <small id="themeSub">松烟墨玉</small>
+            </div>
+            <div class="sys-tile" id="wallpaperTile">
+              <span>🏔️ 换国风壁纸</span>
+              <small>选本地 4K 图</small>
+            </div>
+          </div>
+        </div>
+
+        <!-- 底栏 -->
+        <div class="exp-footer">
+          <button class="dock-btn" id="shotBtn">📷 <span>截图</span></button>
+          <button class="dock-btn" id="quickBtn" title="全局快捷键 Alt+N">✍️ <span>速记</span></button>
+          <button class="dock-btn" id="cleanBtn" title="整理桌面散落图片、txt文本文档和文件夹">🧹 <span>一键清尘</span></button>
+          <button class="dock-btn shelf-btn" id="shelfBtn">
+            📥 <span>暂存匣</span>
+            <span class="badge-num" id="shelfCount">0</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="inline-toast" id="inlineToast"></div>
+    </div>
+
+    <!-- 下方全量展示浮层 -->
+    <div class="drawer-popover" id="drawerPopover">
+      <div class="drawer-head">
+        <div class="drawer-title" id="drawerTitle">📝 全部文本文档</div>
+        <div class="view-toggle" id="photoViewToggle">
+          <button class="mini-act" id="btnPhotoList">☰ 列表</button>
+          <button class="mini-act active" id="btnPhotoGallery">⊞ 大图</button>
+        </div>
+        <input class="drawer-search" id="drawerSearch" placeholder="搜索名称..." />
+        <button class="mini-act" id="drawerAddBtn">+ 添加</button>
+        <button class="mini-act" id="drawerCloseBtn">收起</button>
+      </div>
+      <div id="drawerContent"></div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
