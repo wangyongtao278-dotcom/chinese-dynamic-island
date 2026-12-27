@@ -46,7 +46,7 @@ npm install
 npm start
 ```
 
-> **无黑框快捷启动**：安装完依赖后，直接双击项目根目录的 **`启动鹤栖灵动岛.vbs`** 即可静默无黑框启动；也可将其快捷方式放入 `shell:startup` 实现开机自启。
+> **无黑框快捷启动**：安装完依赖后，直接双击项目根目录的 **`start-heqi-island.vbs`** 即可静默无黑框启动；也可将其快捷方式放入 `shell:startup` 实现开机自启。
 
 ---
 
@@ -70,7 +70,7 @@ npm start
 │   ├── index.html        # 灵动岛三态与三栏页面结构
 │   ├── styles.css        # 宋式墨玉 / 宣纸双主题与弹簧/翻滚动画
 │   └── app.js            # 前端交互、资产搜索、拖拽与本地持久化
-├── 启动鹤栖灵动岛.vbs     # Windows 无黑框静默启动脚本（自动适配任意目录）
+├── start-heqi-island.vbs # Windows 无黑框静默启动脚本（自动适配任意目录）
 └── docs/preview.jpg      # UI 效果图
 ```
 
