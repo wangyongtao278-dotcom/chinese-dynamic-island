@@ -24,12 +24,22 @@ let watcherProc = null;
 let autoHideOnFull = true;
 let isSuppressedByFull = false;
 let manualRevealUntil = 0;
+let hideDelayTimer = null;
+let lastIgnoreFlag = null;
 let uiState = { mode: 'compact', drawerOpen: false, pinned: false, typing: false };
 let cursorTimer = null;
 let hoverInsideSince = 0;
 let hoverOutsideSince = 0;
 let lastTrackKey = '';
 const lyricCache = new Map();
+
+function applyIgnoreMouse(ignore) {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (lastIgnoreFlag === ignore) return;
+  lastIgnoreFlag = ignore;
+  if (ignore) mainWindow.setIgnoreMouseEvents(true, { forward: true });
+  else mainWindow.setIgnoreMouseEvents(false);
+}
 
 // 解析 LRC 歌词为时间轴数组 [{ t: 秒, text: 正文 }]
 function parseLrc(lrcText) {
@@ -361,10 +371,14 @@ function startFullscreenWatcher() {
           if (Date.now() < manualRevealUntil) continue;
           isSuppressedByFull = true;
           mainWindow.webContents.send('cmd-full-suppress', true);
-          mainWindow.setIgnoreMouseEvents(true, { forward: true });
+          applyIgnoreMouse(true);
+          clearTimeout(hideDelayTimer);
+          hideDelayTimer = setTimeout(() => {
+            if (isSuppressedByFull && mainWindow && !mainWindow.isDestroyed()) mainWindow.hide();
+          }, 300);
         } else if (state === 'NORMAL') {
+          clearTimeout(hideDelayTimer);
           isSuppressedByFull = false;
-          // 切回桌面时强制拉回顶层可见，彻底解决需要手动拉的问题
           if (!mainWindow.isVisible()) mainWindow.showInactive();
           mainWindow.setAlwaysOnTop(true, 'screen-saver');
           mainWindow.moveTop();
@@ -563,19 +577,28 @@ function createWindow() {
 
   globalShortcut.register('Alt+N', () => {
     if (!mainWindow) return;
-    manualRevealUntil = Date.now() + 20000;
-    mainWindow.setIgnoreMouseEvents(false);
+    clearTimeout(hideDelayTimer);
+    isSuppressedByFull = false;
+    manualRevealUntil = Date.now() + 25000;
+    uiState.mode = 'quicknote';
+    if (!mainWindow.isVisible()) mainWindow.show();
+    applyIgnoreMouse(false);
     mainWindow.focus();
     mainWindow.webContents.send('cmd-full-suppress', false);
     mainWindow.webContents.send('cmd-set-mode', 'quicknote');
   });
   globalShortcut.register('Alt+Space', () => {
     if (!mainWindow) return;
-    manualRevealUntil = Date.now() + 10000;
-    mainWindow.setIgnoreMouseEvents(false);
+    clearTimeout(hideDelayTimer);
+    isSuppressedByFull = false;
+    manualRevealUntil = Date.now() + 15000;
+    const nextMode = uiState.mode === 'expanded' ? 'compact' : 'expanded';
+    uiState.mode = nextMode;
+    if (!mainWindow.isVisible()) mainWindow.show();
+    applyIgnoreMouse(false);
     mainWindow.focus();
     mainWindow.webContents.send('cmd-full-suppress', false);
-    mainWindow.webContents.send('cmd-toggle-expand');
+    mainWindow.webContents.send('cmd-set-mode', nextMode);
   });
 }
 
@@ -590,35 +613,34 @@ ipcMain.handle('get-init-data', async () => {
 ipcMain.handle('get-recent-files', () => scanRecentWeekFiles());
 ipcMain.handle('save-store', (_e, data) => { saveStore(data); return true; });
 
-// 全局真实光标追踪（100ms）：彻底解决鼠标快速划出窗口后不自动收缩的问题
+// 全局真实光标追踪（只看窗口是否可见，绝不因全屏标志死锁，且仅在状态变化时切穿透避免点击抖动）
 function startCursorTracker() {
   if (cursorTimer) clearInterval(cursorTimer);
   cursorTimer = setInterval(() => {
-    if (!mainWindow || mainWindow.isDestroyed() || isSuppressedByFull) return;
+    if (!mainWindow || mainWindow.isDestroyed() || !mainWindow.isVisible()) return;
     const pt = screen.getCursorScreenPoint();
     const b = mainWindow.getBounds();
 
-    // 计算当前可见卡片的实际屏幕坐标矩形
     const centerX = b.x + Math.round(b.width / 2);
-    let cardW = 568, cardH = 52;
+    let cardW = 580, cardH = 62;
     if (uiState.mode === 'expanded') {
-      cardW = 684;
-      cardH = uiState.drawerOpen ? 505 : 292;
+      cardW = 700;
+      cardH = uiState.drawerOpen ? 530 : 306;
     } else if (uiState.mode === 'quicknote') {
-      cardW = 486;
-      cardH = 58;
+      cardW = 500;
+      cardH = 66;
     }
 
-    const left = centerX - Math.round(cardW / 2) - 8;
-    const right = centerX + Math.round(cardW / 2) + 8;
+    const left = centerX - Math.round(cardW / 2) - 10;
+    const right = centerX + Math.round(cardW / 2) + 10;
     const top = b.y;
-    const bottom = b.y + cardH + 10;
+    const bottom = b.y + cardH + 12;
 
     const inside = pt.x >= left && pt.x <= right && pt.y >= top && pt.y <= bottom;
 
     if (inside) {
       hoverOutsideSince = 0;
-      mainWindow.setIgnoreMouseEvents(false);
+      applyIgnoreMouse(false);
       if (uiState.mode === 'compact') {
         if (!hoverInsideSince) hoverInsideSince = Date.now();
         if (Date.now() - hoverInsideSince >= 90) {
@@ -628,10 +650,10 @@ function startCursorTracker() {
       }
     } else {
       hoverInsideSince = 0;
-      mainWindow.setIgnoreMouseEvents(true, { forward: true });
+      applyIgnoreMouse(true);
       if (uiState.mode === 'expanded' && !uiState.pinned && !uiState.typing) {
         if (!hoverOutsideSince) hoverOutsideSince = Date.now();
-        if (Date.now() - hoverOutsideSince >= 220) {
+        if (Date.now() - hoverOutsideSince >= 240) {
           uiState.mode = 'compact';
           uiState.drawerOpen = false;
           mainWindow.webContents.send('cmd-set-mode', 'compact');
@@ -646,9 +668,7 @@ ipcMain.on('sync-ui-state', (_e, patch) => {
 });
 
 ipcMain.on('set-ignore-mouse', (_e, ignore) => {
-  if (!mainWindow || mainWindow.isDestroyed()) return;
-  if (ignore) mainWindow.setIgnoreMouseEvents(true, { forward: true });
-  else mainWindow.setIgnoreMouseEvents(false);
+  applyIgnoreMouse(Boolean(ignore));
 });
 
 ipcMain.handle('set-dock-pos', (_e, patch) => {
