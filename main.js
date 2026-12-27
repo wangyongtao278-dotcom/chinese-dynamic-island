@@ -641,24 +641,34 @@ ipcMain.handle('media-control', async (_e, action) => await sendMediaKey(action)
 ipcMain.handle('set-wallpaper', async () => await setGuofengWallpaper());
 ipcMain.handle('open-screenshot', () => { shell.openExternal('ms-screenclip:'); return true; });
 
-// 通用路径自愈查找：只要文件还在桌面（任意层级子目录）或下载目录里，就能自动找回并自愈更新路径
-function findFileRecursively(rootDir, targetName, maxDepth = 5, depth = 0) {
-  if (depth > maxDepth || !fs.existsSync(rootDir)) return null;
-  let entries;
-  try { entries = fs.readdirSync(rootDir, { withFileTypes: true }); } catch { return null; }
+// 通用路径自愈查找（广度优先 BFS，不限文件夹嵌套层数，跳过软链接与代码依赖目录防卡死）
+function findFileUnlimited(rootDir, targetName) {
+  if (!rootDir || !fs.existsSync(rootDir)) return null;
+  const targetLower = targetName.toLowerCase();
+  const queue = [rootDir];
+  const visited = new Set();
+  const skipDirs = new Set(['node_modules', '.git', '.venv', '__pycache__', '$RECYCLE.BIN']);
+  let scanned = 0;
 
-  // 先查当前层，优先命中
-  for (const e of entries) {
-    if (e.name.toLowerCase() === targetName.toLowerCase()) {
-      return path.join(rootDir, e.name);
+  while (queue.length > 0 && scanned < 12000) {
+    const dir = queue.shift();
+    let realDir = dir;
+    try { realDir = fs.realpathSync(dir); } catch {}
+    if (visited.has(realDir)) continue;
+    visited.add(realDir);
+
+    let entries;
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { continue; }
+
+    for (const e of entries) {
+      scanned++;
+      if (e.name.toLowerCase() === targetLower) {
+        return path.join(dir, e.name);
+      }
+      if (e.isDirectory() && !e.isSymbolicLink() && !skipDirs.has(e.name)) {
+        queue.push(path.join(dir, e.name));
+      }
     }
-  }
-  // 再递归查子目录
-  for (const e of entries) {
-    if (!e.isDirectory()) continue;
-    if (e.name === 'node_modules' || e.name === '.git') continue;
-    const hit = findFileRecursively(path.join(rootDir, e.name), targetName, maxDepth, depth + 1);
-    if (hit) return hit;
   }
   return null;
 }
@@ -682,8 +692,8 @@ function resolveExistingPath(targetPath) {
   if (fs.existsSync(targetPath)) return targetPath;
   const base = path.basename(targetPath);
   const hit =
-    findFileRecursively(DESKTOP_DIR, base, 5) ||
-    findFileRecursively(DOWNLOADS_DIR, base, 2);
+    findFileUnlimited(DESKTOP_DIR, base) ||
+    findFileUnlimited(DOWNLOADS_DIR, base);
   if (hit && fs.existsSync(hit)) {
     healStorePath(targetPath, hit);
     return hit;
