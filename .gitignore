@@ -1,0 +1,7 @@
+node_modules/
+data/
+assets/heqi_guofeng_wallpaper.jpg
+assets/heqi_xuanzhi_wallpaper.jpg
+*.log
+.DS_Store
+Thumbs.db
