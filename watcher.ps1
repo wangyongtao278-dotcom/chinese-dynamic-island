@@ -91,7 +91,18 @@ while ($true) {
   if ($smtcReady -and ($tick % 3 -eq 0)) {
     $mediaLine = "MEDIA|Stopped|||0|0"
     try {
-      $sess = $mediaMgr.GetCurrentSession()
+      # 定期刷新 SessionManager，避免 WinRT 长运行缓存旧状态
+      if ($tick % 15 -eq 0) {
+        $freshMgr = AwaitWinRT ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager])
+        if ($freshMgr) { $mediaMgr = $freshMgr }
+      }
+      # 优先取正在 Playing 的会话，其次取 CurrentSession
+      $sess = $null
+      foreach ($s in $mediaMgr.GetSessions()) {
+        if ($s.GetPlaybackInfo().PlaybackStatus.ToString() -eq "Playing") { $sess = $s; break }
+      }
+      if (-not $sess) { $sess = $mediaMgr.GetCurrentSession() }
+
       if ($sess) {
         $pb = $sess.GetPlaybackInfo().PlaybackStatus.ToString()
         $props = AwaitWinRT ($sess.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties])
