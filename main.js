@@ -70,18 +70,26 @@ function isSongMatch(candName, candArtist, targetTitle, targetArtist) {
   return !ca || ca.includes(ta) || ta.includes(ca);
 }
 
-// 自动拉取当前歌曲的精准 LRC 歌词（酷狗曲库优先 + 网易云严格校验兜底，绝不张冠李戴）
+// 自动拉取当前歌曲的精准 LRC 歌词（严格校验歌名 + 歌手 + 时长吻合，防止试听片段/不同版本时间轴错位）
 async function fetchTrackLyrics(title, artist, durSec = 0) {
   if (!title) return [];
-  const key = `${title}__${artist}`;
+  const durBucket = durSec > 0 ? Math.round(durSec / 5) * 5 : 0;
+  const key = `${title}__${artist}__${durBucket}`;
   if (lyricCache.has(key)) return lyricCache.get(key);
 
-  // 引擎 1：酷狗（曲库全、和 QQ 音乐时长/版本高度一致）
+  const isDurationCompatible = (candDurSec) => {
+    if (!durSec || !candDurSec) return true;
+    return Math.abs(candDurSec - durSec) <= 18;
+  };
+
+  // 引擎 1：酷狗（优先按时长最接近匹配，严格过滤试听片段错位）
   try {
     const q = encodeURIComponent(artist ? `${title} ${artist}` : title);
     const r = await fetch(`http://mobilecdn.kugou.com/api/v3/search/song?format=json&keyword=${q}&page=1&pagesize=8`);
     const j = await r.json();
-    const list = (j?.data?.info || []).filter(x => isSongMatch(x.songname, x.singername, title, artist));
+    const list = (j?.data?.info || []).filter(x =>
+      isSongMatch(x.songname, x.singername, title, artist) && isDurationCompatible(x.duration || 0)
+    );
     if (list.length) {
       if (durSec > 0) list.sort((a, b) => Math.abs((a.duration || 0) - durSec) - Math.abs((b.duration || 0) - durSec));
       const best = list[0];
@@ -89,7 +97,7 @@ async function fetchTrackLyrics(title, artist, durSec = 0) {
         `http://krcs.kugou.com/search?ver=1&man=yes&client=mobi&keyword=${encodeURIComponent(best.singername + '-' + best.songname)}&duration=${(best.duration || 0) * 1000}&hash=${best.hash}`
       );
       const j2 = await r2.json();
-      const cand = j2?.candidates?.[0];
+      const cand = (j2?.candidates || []).sort((a, b) => (b.score || 0) - (a.score || 0))[0];
       if (cand) {
         const r3 = await fetch(`http://lyrics.kugou.com/download?ver=1&client=pc&id=${cand.id}&accesskey=${cand.accesskey}&fmt=lrc&charset=utf8`);
         const j3 = await r3.json();
@@ -105,14 +113,16 @@ async function fetchTrackLyrics(title, artist, durSec = 0) {
     }
   } catch {}
 
-  // 引擎 2：网易云严格匹配兜底（必须歌名+歌手匹配，绝不乱取 songs[0]）
+  // 引擎 2：网易云严格匹配兜底（同样校验时长吻合）
   try {
     const q = encodeURIComponent(artist ? `${title} ${artist}` : title);
     const r1 = await fetch(`https://music.163.com/api/search/get/web?s=${q}&type=1&limit=8`, {
       headers: { 'User-Agent': 'Mozilla/5.0' }
     });
     const j1 = await r1.json();
-    const songs = (j1?.result?.songs || []).filter(s => isSongMatch(s.name, s.artists?.[0]?.name || '', title, artist));
+    const songs = (j1?.result?.songs || []).filter(s =>
+      isSongMatch(s.name, s.artists?.[0]?.name || '', title, artist) && isDurationCompatible((s.duration || 0) / 1000)
+    );
     if (songs.length) {
       if (durSec > 0) songs.sort((a, b) => Math.abs(((a.duration || 0) / 1000) - durSec) - Math.abs(((b.duration || 0) / 1000) - durSec));
       const r2 = await fetch(`https://music.163.com/api/song/lyric?id=${songs[0].id}&lv=1&tv=-1`, {
