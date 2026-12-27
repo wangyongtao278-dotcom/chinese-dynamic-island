@@ -542,8 +542,10 @@ function createWindow() {
   updateWindowPosition();
   mainWindow.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   createTray();
-  startFullscreenWatcher();
-  startCursorTracker();
+  mainWindow.webContents.once('did-finish-load', () => {
+    startFullscreenWatcher();
+    startCursorTracker();
+  });
 
   globalShortcut.register('Alt+N', () => {
     if (!mainWindow) return;
