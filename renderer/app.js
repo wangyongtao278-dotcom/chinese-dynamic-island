@@ -560,9 +560,24 @@ todoInput.addEventListener('keydown', e => {
   }
 });
 
-// 真实系统媒体控制
+// 点击音乐封面或歌名直接打开 QQ 音乐
+async function openMusicPlayer() {
+  const r = await window.heqiAPI.openMusicApp();
+  showToast(r.ok ? `正在打开 ${r.name}` : r.msg);
+}
+document.getElementById('musicLaunchArea').onclick = openMusicPlayer;
+document.getElementById('musicInfoLaunch').onclick = openMusicPlayer;
+
+// 真实系统媒体控制（若当前未打开任何播放器，点播放键自动启动 QQ 音乐）
 document.getElementById('prevBtn').onclick = async () => { await window.heqiAPI.mediaControl('prev'); showToast('已切换上一首'); };
-document.getElementById('playBtn').onclick = async () => { await window.heqiAPI.mediaControl('playpause'); showToast('已发送播放 / 暂停'); };
+document.getElementById('playBtn').onclick = async () => {
+  if (!mediaInfo.title) {
+    await openMusicPlayer();
+    return;
+  }
+  await window.heqiAPI.mediaControl('playpause');
+  showToast('已发送播放 / 暂停');
+};
 document.getElementById('nextBtn').onclick = async () => { await window.heqiAPI.mediaControl('next'); showToast('已切换下一首'); };
 
 // 系统设置
