@@ -683,18 +683,47 @@ ipcMain.handle('set-auto-hide-full', (_e, enabled) => {
   if (!autoHideOnFull && mainWindow) mainWindow.webContents.send('cmd-full-suppress', false);
   return autoHideOnFull;
 });
-ipcMain.handle('media-control', async (_e, action) => await sendMediaKey(action));
-ipcMain.handle('open-music-app', () => {
+function findMusicShortcut() {
   const dirs = [DESKTOP_DIR, 'C:\\Users\\Public\\Desktop'];
   const names = ['QQ音乐.lnk', '网易云音乐.lnk', '酷狗音乐.lnk', 'VLC 播放器.lnk'];
   for (const name of names) {
     for (const d of dirs) {
       const p = path.join(d, name);
-      if (fs.existsSync(p)) {
-        shell.openPath(p);
-        return { ok: true, name: name.replace('.lnk', '') };
-      }
+      if (fs.existsSync(p)) return { path: p, name: name.replace('.lnk', '') };
     }
+  }
+  return null;
+}
+
+ipcMain.handle('media-control', async (_e, action) => await sendMediaKey(action));
+
+// 点播放按钮：若播放器已在运行直接播放/暂停；若未启动则拉起并自动触发开始播放
+ipcMain.handle('play-or-start-music', async (_e, hasActiveSession) => {
+  if (hasActiveSession) {
+    await sendMediaKey('playpause');
+    return { ok: true, mode: 'toggle' };
+  }
+  // 检查 QQMusic 是否已在后台运行
+  const chk = await runPS(`if (Get-Process -Name QQMusic,cloudmusic,KuGou -ErrorAction SilentlyContinue) { "RUNNING" } else { "STOPPED" }`);
+  if (chk.out === 'RUNNING') {
+    await sendMediaKey('playpause');
+    return { ok: true, mode: 'toggle' };
+  }
+  // 未运行：自动启动播放器，等就绪后自动发播放键直接开唱
+  const found = findMusicShortcut();
+  if (!found) return { ok: false, msg: '未找到本地音乐播放器' };
+  shell.openPath(found.path);
+  setTimeout(() => { sendMediaKey('playpause'); }, 3200);
+  setTimeout(() => { sendMediaKey('playpause'); }, 5200);
+  return { ok: true, mode: 'launching', name: found.name };
+});
+
+// 点封面/标题区：打开或唤起 QQ 音乐窗口
+ipcMain.handle('open-music-app', () => {
+  const found = findMusicShortcut();
+  if (found) {
+    shell.openPath(found.path);
+    return { ok: true, name: found.name };
   }
   return { ok: false, msg: '未在桌面找到音乐播放器快捷方式' };
 });
