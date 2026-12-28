@@ -684,6 +684,20 @@ ipcMain.handle('set-auto-hide-full', (_e, enabled) => {
   return autoHideOnFull;
 });
 ipcMain.handle('media-control', async (_e, action) => await sendMediaKey(action));
+ipcMain.handle('open-music-app', () => {
+  const dirs = [DESKTOP_DIR, 'C:\\Users\\Public\\Desktop'];
+  const names = ['QQ音乐.lnk', '网易云音乐.lnk', '酷狗音乐.lnk', 'VLC 播放器.lnk'];
+  for (const name of names) {
+    for (const d of dirs) {
+      const p = path.join(d, name);
+      if (fs.existsSync(p)) {
+        shell.openPath(p);
+        return { ok: true, name: name.replace('.lnk', '') };
+      }
+    }
+  }
+  return { ok: false, msg: '未在桌面找到音乐播放器快捷方式' };
+});
 ipcMain.handle('set-wallpaper', async () => await setGuofengWallpaper());
 ipcMain.handle('open-screenshot', () => { shell.openExternal('ms-screenclip:'); return true; });
 
