@@ -175,9 +175,15 @@ function renderCompactBar() {
     eqEl.classList.add('idle');
   }
 
-  // 同步更新展开态里的雅乐显示
+  // 同步更新展开态里的雅乐显示与播放/暂停矢量图标
   const expTitle = document.getElementById('expSongTitle');
   const expSub = document.getElementById('expSongSub');
+  const playSvg = document.getElementById('playSvg');
+  if (playSvg) {
+    playSvg.innerHTML = mediaInfo.playing
+      ? '<rect x="6" y="4" width="3.8" height="16" rx="1"></rect><rect x="14.2" y="4" width="3.8" height="16" rx="1"></rect>'
+      : '<polygon points="7 4 20 12 7 20 7 4"></polygon>';
+  }
   if (expTitle && expSub) {
     if (mediaInfo.title) {
       expTitle.textContent = mediaInfo.title;
@@ -568,15 +574,12 @@ async function openMusicPlayer() {
 document.getElementById('musicLaunchArea').onclick = openMusicPlayer;
 document.getElementById('musicInfoLaunch').onclick = openMusicPlayer;
 
-// 真实系统媒体控制（若当前未打开任何播放器，点播放键自动启动 QQ 音乐）
+// 真实系统媒体控制：点播放按钮直接开始播放（未启动则后台拉起并自动触发播放），点封面/标题才打开 QQ 音乐界面
 document.getElementById('prevBtn').onclick = async () => { await window.heqiAPI.mediaControl('prev'); showToast('已切换上一首'); };
 document.getElementById('playBtn').onclick = async () => {
-  if (!mediaInfo.title) {
-    await openMusicPlayer();
-    return;
-  }
-  await window.heqiAPI.mediaControl('playpause');
-  showToast('已发送播放 / 暂停');
+  const r = await window.heqiAPI.playOrStartMusic(Boolean(mediaInfo.title));
+  if (r.mode === 'launching') showToast(`正在拉起 ${r.name} 并自动播放...`);
+  else showToast(mediaInfo.playing ? '已暂停播放' : '已开始播放');
 };
 document.getElementById('nextBtn').onclick = async () => { await window.heqiAPI.mediaControl('next'); showToast('已切换下一首'); };
 
