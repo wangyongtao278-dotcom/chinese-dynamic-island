@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld('heqiAPI', {
   setPrivacy: (enabled) => ipcRenderer.invoke('set-privacy', enabled),
   setAutoHideFull: (enabled) => ipcRenderer.invoke('set-auto-hide-full', enabled),
   mediaControl: (action) => ipcRenderer.invoke('media-control', action),
+  openMusicApp: () => ipcRenderer.invoke('open-music-app'),
   setWallpaper: () => ipcRenderer.invoke('set-wallpaper'),
   openPath: (targetPath) => ipcRenderer.invoke('open-path', targetPath),
   showInFolder: (targetPath) => ipcRenderer.invoke('show-in-folder', targetPath),
